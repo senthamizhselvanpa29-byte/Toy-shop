@@ -206,6 +206,13 @@ How invoice numbers work: each order gets the next number the moment it is place
 - Profit = price − cost (not registered), price without GST − cost without GST (regular), or price − 1% tax − cost (composition). Delivery fees are left out of profit. Each order remembers the cost price when it is placed, so changing a cost later doesn't change past profit.
 - The dashboard shows sales and profit for this month.
 
+### Shop polish ✨ (with Step 4)
+
+- **Home page**: a new hero with floating toy photos, drifting clouds and a row of promises (free delivery over the shop's amount, cash on delivery, UPI/cards, safe toys); category tiles show how many toys each has; a **🎁 gift finder** (pick the child's age and a budget → matching toys in stock); a pink **Super deals** band with "Up to X% off"; bigger, livelier age bubbles.
+- **Toy cards**: a round "−32%" sticker on the photo for discounts of 10% or more.
+- **Toy page**: bigger title and three promise tiles under "Add to cart" (free delivery, cash on delivery, easy returns in the shop's return days).
+- Wavy footer edge and squiggle underlines on section titles. Movement stops for visitors who turn off animations on their device. Everything works in English, Tamil and Hindi, on phones and computers.
+
 ## 9. Needed From the Owner Later
 
 - Razorpay account (PAN, bank account, GSTIN, website URL)

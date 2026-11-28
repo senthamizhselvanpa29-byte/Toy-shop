@@ -70,3 +70,40 @@
   size: A4;
   margin: 12mm;
 }
+
+/* Home page decorations: toys that gently bob, clouds that drift. */
+@keyframes toy-float {
+  0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); }
+  50% { transform: translateY(-10px) rotate(var(--tilt, 0deg)); }
+}
+
+@keyframes cloud-drift {
+  from { transform: translateX(-8%); }
+  to { transform: translateX(8%); }
+}
+
+.toy-float {
+  transform: rotate(var(--tilt, 0deg));
+  animation: toy-float 5s ease-in-out infinite;
+}
+
+.cloud-drift {
+  animation: cloud-drift 14s ease-in-out infinite alternate;
+}
+
+/* Soft confetti dots behind a section. */
+.confetti-dots {
+  background-image:
+    radial-gradient(circle at 12% 20%, rgb(255 255 255 / 0.55) 0 6px, transparent 7px),
+    radial-gradient(circle at 78% 12%, rgb(255 255 255 / 0.45) 0 4px, transparent 5px),
+    radial-gradient(circle at 88% 70%, rgb(255 255 255 / 0.5) 0 8px, transparent 9px),
+    radial-gradient(circle at 30% 85%, rgb(255 255 255 / 0.4) 0 5px, transparent 6px),
+    radial-gradient(circle at 55% 45%, rgb(255 255 255 / 0.3) 0 3px, transparent 4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toy-float,
+  .cloud-drift {
+    animation: none;
+  }
+}

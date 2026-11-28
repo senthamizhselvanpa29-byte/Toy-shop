@@ -289,6 +289,16 @@ export async function getHomeSections(locale: Locale = "en") {
   };
 }
 
+// How many toys each category has (by slug), for the home page tiles.
+export async function getCategoryCounts(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const row of await loadProductRows()) {
+    const slug = row.categories?.slug;
+    if (slug) counts.set(slug, (counts.get(slug) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export async function getRelatedProducts(product: ShopProduct, locale: Locale = "en"): Promise<ShopProduct[]> {
   if (!product.category) return [];
   const products = await findProducts({ category: product.category.slug, inStock: true }, locale);

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { LocaleLink as Link } from "@/components/i18n/LocaleLink";
 import type { ReactNode } from "react";
-import type { AgeGroup } from "@toyshop/shared";
+import { discountPercent, type AgeGroup } from "@toyshop/shared";
 import { cn } from "@/lib/cn";
 import { AgeBadge, Badge } from "./Badge";
 import { Button, buttonClasses } from "./Button";
@@ -65,6 +65,7 @@ export function ProductCard({
 }) {
   const outOfStock = product.stock <= 0;
   const lowStock = !outOfStock && product.stock <= 5;
+  const off = product.mrpPaise ? discountPercent(product.pricePaise, product.mrpPaise) : 0;
 
   return (
     <article
@@ -101,6 +102,14 @@ export function ProductCard({
           <Badge color="ink" className="absolute top-3 left-3">
             {labels.new}
           </Badge>
+        )}
+        {off >= 10 && (
+          <span
+            aria-hidden
+            className="absolute bottom-2 left-2 flex size-11 -rotate-12 sm:bottom-3 sm:left-3 sm:size-14 flex-col items-center justify-center rounded-full bg-bubblegum-dark font-heading leading-none text-white shadow-[0_4px_0_rgb(43_42_76_/_0.2)] transition-transform group-hover:rotate-0 group-hover:scale-110"
+          >
+            <span className="text-sm sm:text-lg">−{off}%</span>
+          </span>
         )}
         {topRight && <div className="absolute top-3 right-3 z-10">{topRight}</div>}
         {!href && !topRight && (

@@ -7,11 +7,13 @@ import type { ShopCategory } from "@/lib/shop";
 import type { ShopProfile } from "@/lib/shopProfile";
 import { whatsappLink } from "@/lib/whatsapp";
 import { ShopLogo } from "./ShopLogo";
+import { Wave } from "./Wave";
 
 export function ShopFooter({ categories, t, shop }: { categories: ShopCategory[]; t: Translator; shop: ShopProfile }) {
   const phoneDigits = shop.phone.replace(/[^\d+]/g, "");
   return (
-    <footer className="mt-16 bg-ink text-white">
+    <footer className="relative mt-24 bg-ink text-white">
+      <Wave className="absolute inset-x-0 -top-7 h-8 w-full text-ink" />
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex flex-col gap-3">
           <ShopLogo {...shop} tone="light" className="text-2xl" />
