@@ -3,6 +3,7 @@ const messages: Record<string, string> = {
   published: "Hooray! Your toy is live in the shop 🎉",
   copied: "Copy made! It's saved as a draft — change what you need and publish.",
   deleted: "Toy deleted.",
+  nocost: "Saved! But the cost price couldn't be saved — please type it again and press Save.",
 };
 
 export function SavedBanner({ kind }: { kind?: string }) {

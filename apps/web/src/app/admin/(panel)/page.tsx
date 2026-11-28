@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { formatPaise } from "@toyshop/shared";
+import { formatPaise, formatPercent } from "@toyshop/shared";
 import { ConfirmSubmitButton } from "@/components/admin/ConfirmSubmitButton";
 import { buttonClasses, Card } from "@/components/ui";
 import { getViewer } from "@/lib/auth";
 import { missingDatabaseUpdates } from "@/lib/dbUpdates";
+import { loadMoney } from "@/lib/money/load";
+import { resolveRange } from "@/lib/money/periods";
+import { readShopSettings } from "@/lib/shopProfile";
 import { createClient } from "@/lib/supabase/server";
 import { deleteDemoProducts } from "./products/actions";
 
@@ -23,7 +26,7 @@ export default async function AdminDashboard({
 }) {
   const { demoRemoved } = await searchParams;
   const supabase = await createClient();
-  const [missingUpdates, viewer, totalProducts, liveProducts, demoProducts, ownProducts, ownLive, lowStock, { count: categoryCount }, { data: orderRows }] =
+  const [missingUpdates, viewer, totalProducts, liveProducts, demoProducts, ownProducts, ownLive, lowStock, { count: categoryCount }, { data: orderRows }, shopSettings, { count: ownPages }, month] =
     await Promise.all([
       missingDatabaseUpdates(supabase),
       getViewer(),
@@ -45,6 +48,9 @@ export default async function AdminDashboard({
         .not("placed_at", "is", null)
         .order("placed_at", { ascending: false })
         .limit(5000),
+      readShopSettings(supabase),
+      supabase.from("shop_pages").select("slug", { count: "exact", head: true }),
+      loadMoney(supabase, resolveRange({ period: "month" })),
     ]);
 
   // "Today" in India, whatever time zone the server runs in.
@@ -59,20 +65,39 @@ export default async function AdminDashboard({
   const name =
     viewer.status === "owner" && viewer.fullName ? viewer.fullName : "Shop Owner";
 
+  const monthTotals = month.report.totals;
+  const monthProfit =
+    month.costsReady && monthTotals.profitBasePaise > 0
+      ? {
+          value: formatPaise(monthTotals.profitPaise),
+          label: `Profit this month${monthTotals.marginPercent === null ? "" : ` (${formatPercent(monthTotals.marginPercent)} margin)`}`,
+        }
+      : { value: "–", label: "Profit this month (add cost prices to see it)" };
+
   const stats: { label: string; value: string | number; icon: string; href?: string }[] = [
     { label: "Orders to pack", value: toPack, icon: "📥", href: "/admin/orders?tab=placed" },
     { label: `Today's sales (${todaysOrders.length} order${todaysOrders.length === 1 ? "" : "s"})`, value: formatPaise(todaysSales), icon: "💰", href: "/admin/orders?tab=all" },
+    { label: `Sales this month (${monthTotals.orders} order${monthTotals.orders === 1 ? "" : "s"})`, value: formatPaise(monthTotals.salesPaise), icon: "📅", href: "/admin/money" },
+    { label: monthProfit.label, value: monthProfit.value, icon: "📈", href: "/admin/money" },
     { label: "Toys in your shop", value: liveProducts, icon: "🟢" },
     { label: "All toys (incl. drafts)", value: totalProducts, icon: "🧸" },
     { label: "Running low (5 or less)", value: lowStock, icon: "⚠️" },
     { label: "Categories", value: categoryCount ?? 0, icon: "🗂️" },
   ];
 
+  const shopNamed = Boolean(shopSettings.business_name && shopSettings.business_name !== "Toy Shop");
   const steps = [
     { done: true, label: "Log in to your owner area" },
+    {
+      done: shopNamed && Boolean(shopSettings.business_phone || shopSettings.business_email),
+      label: "Add your shop name, logo and contact details",
+      href: "/admin/settings/shop",
+    },
+    { done: (ownPages ?? 0) >= 4, label: "Read and confirm your policy pages", href: "/admin/settings/pages" },
     { done: (categoryCount ?? 0) > 0, label: "Set up your toy categories", href: "/admin/categories" },
     { done: ownProducts > 0, label: "Add your first toy with photos", href: "/admin/products/new" },
     { done: ownLive > 0, label: "Publish a toy to the shop", href: "/admin/products" },
+    { done: month.costedProducts > 0, label: "Add cost prices to see your profit", href: "/admin/products?cost=missing" },
     { done: ownProducts > 0 && demoProducts === 0, label: "Replace the demo toys with your own" },
     { done: orders.length > 0, label: "Take your first order", href: "/admin/orders" },
   ];
@@ -107,7 +132,7 @@ export default async function AdminDashboard({
             ))}
           </ol>
           <p className="text-sm text-ink-soft">
-            Until then some newer features (order management, Tamil and Hindi words) can&apos;t be saved.
+            Until then some newer features (such as cost prices and profit) can&apos;t be saved.
           </p>
         </Card>
       )}

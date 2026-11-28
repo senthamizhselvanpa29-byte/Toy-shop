@@ -15,7 +15,7 @@ import { getSupabaseEnv, isSupabaseConfigured } from "@/lib/supabase/env";
 
 // Customer-facing reads. Uses a plain, signed-out client (no cookies); the
 // database rules only return published toys anyway.
-function publicClient() {
+export function publicClient() {
   const { url, anonKey } = getSupabaseEnv();
   return createSupabaseClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -287,6 +287,16 @@ export async function getHomeSections(locale: Locale = "en") {
     deals: inStock.filter((product) => discountOf(product) >= 20).sort((a, b) => discountOf(b) - discountOf(a)).slice(0, 4),
     total: all.length,
   };
+}
+
+// How many toys each category has (by slug), for the home page tiles.
+export async function getCategoryCounts(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const row of await loadProductRows()) {
+    const slug = row.categories?.slug;
+    if (slug) counts.set(slug, (counts.get(slug) ?? 0) + 1);
+  }
+  return counts;
 }
 
 export async function getRelatedProducts(product: ShopProduct, locale: Locale = "en"): Promise<ShopProduct[]> {

@@ -7,6 +7,8 @@ import { SavedBanner } from "@/components/admin/SavedBanner";
 import { Button, Card } from "@/components/ui";
 import type { Category, Product, ProductImage } from "@/lib/catalog";
 import { isAutoTranslateConfigured } from "@/lib/autoTranslate";
+import { readProductCost } from "@/lib/money/load";
+import { invoiceGstMode, readShopSettings } from "@/lib/shopProfile";
 import { createClient } from "@/lib/supabase/server";
 import { deleteProduct, duplicateProduct } from "../actions";
 
@@ -24,7 +26,7 @@ export default async function EditProductPage({
   if (!UUID.test(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data: product }, { data: images }, { data: categories }] = await Promise.all([
+  const [{ data: product }, { data: images }, { data: categories }, cost, settings] = await Promise.all([
     supabase.from("products").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("product_images")
@@ -32,6 +34,8 @@ export default async function EditProductPage({
       .eq("product_id", id)
       .order("position"),
     supabase.from("categories").select("*").order("position"),
+    readProductCost(supabase, id),
+    readShopSettings(supabase),
   ]);
   if (!product) notFound();
 
@@ -45,6 +49,7 @@ export default async function EditProductPage({
     brand: p.brand,
     price: paiseToRupeesInput(p.price_paise),
     mrp: paiseToRupeesInput(p.mrp_paise),
+    costPrice: paiseToRupeesInput(cost.costPaise),
     stock: String(p.stock),
     sku: p.sku ?? "",
     gstRate: String(p.gst_rate),
@@ -78,6 +83,8 @@ export default async function EditProductPage({
 
       {/* key resets the form after each save so it shows the saved values */}
       <ProductForm autoTranslate={isAutoTranslateConfigured()}
+        gstMode={invoiceGstMode(settings)}
+        costsReady={cost.ready}
         key={p.updated_at}
         productId={p.id}
         photoFolderId={p.id}

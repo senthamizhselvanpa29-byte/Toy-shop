@@ -10,6 +10,7 @@ import { AgeBadge, Badge, Card, PriceTag, type ThemeColor } from "@/components/u
 import { getT } from "@/lib/i18n";
 import { alternatesFor } from "@/lib/seo";
 import { getAllProductSlugs, getProductBySlug, getRelatedProducts } from "@/lib/shop";
+import { getShopProfile } from "@/lib/shopProfile";
 
 export const revalidate = 3600;
 
@@ -25,11 +26,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug } = await params;
   const t = getT(locale);
   const product = await getProductBySlug(slug, locale);
-  if (!product) return { title: `${t("product.notFound")} · Toy Shop` };
+  if (!product) return { title: `${t("product.notFound")}` };
   const description =
-    product.shortDescription || product.description.slice(0, 150) || `${product.name} at Toy Shop`;
+    product.shortDescription || product.description.slice(0, 150) || product.name;
   return {
-    title: `${product.name} · Toy Shop`,
+    title: `${product.name}`,
     description,
     alternates: alternatesFor(locale, `/toys/${slug}`),
     openGraph: {
@@ -46,7 +47,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await getProductBySlug(slug, locale);
   if (!product) notFound();
 
-  const related = await getRelatedProducts(product, locale);
+  const [related, shop] = await Promise.all([getRelatedProducts(product, locale), getShopProfile(locale)]);
   const outOfStock = product.stock <= 0;
   const lowStock = !outOfStock && product.stock <= 5;
   const ageLabel = t(`age.${product.ageGroup}`);
@@ -92,7 +93,7 @@ export default async function ProductPage({ params }: Props) {
               {product.category.icon} {product.category.name}
             </Link>
           )}
-          <h1 className="text-3xl leading-tight sm:text-4xl">{product.name}</h1>
+          <h1 className="text-3xl leading-tight font-semibold sm:text-5xl">{product.name}</h1>
           {product.shortDescription && <p className="text-lg text-ink-soft">{product.shortDescription}</p>}
 
           <div className="flex flex-wrap gap-2">
@@ -129,6 +130,23 @@ export default async function ProductPage({ params }: Props) {
             </p>
             <WishlistButton productId={product.id} productName={product.name} variant="full" />
           </Card>
+
+          <ul className="grid grid-cols-3 gap-2 text-center text-xs leading-tight font-bold sm:text-sm">
+            {[
+              shop.freeDeliveryAbovePaise > 0
+                ? { icon: "🚚", text: t("home.perkFree", { amount: formatPaise(shop.freeDeliveryAbovePaise) }), color: "bg-sky/25" }
+                : { icon: "🚚", text: t("home.trust2Title"), color: "bg-sky/25" },
+              { icon: "💵", text: t("home.perkCod"), color: "bg-mint/30" },
+              { icon: "↩️", text: t("product.perkReturns", { days: shop.returnDays }), color: "bg-bubblegum/20" },
+            ].map((perk) => (
+              <li key={perk.icon} className={`flex flex-col items-center gap-1 rounded-2xl px-2 py-3 ${perk.color}`}>
+                <span className="text-2xl" aria-hidden>
+                  {perk.icon}
+                </span>
+                {perk.text}
+              </li>
+            ))}
+          </ul>
 
           {details.length > 0 && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-bubble bg-white p-5 shadow-soft">

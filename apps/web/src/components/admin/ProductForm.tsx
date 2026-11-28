@@ -6,10 +6,14 @@ import {
   AGE_GROUPS,
   CONTENT_LOCALES,
   EMPTY_PRODUCT_TRANSLATIONS,
+  formatPaise,
+  formatPercent,
   GST_RATES,
   parseRupeesToPaise,
+  profitOn,
   type AgeGroup,
   type ContentLocale,
+  type GstMode,
   type ProductStatus,
   type ProductTexts,
   type ProductTranslations,
@@ -39,6 +43,8 @@ export type ProductFormState = {
   brand: string;
   price: string;
   mrp: string;
+  // What the owner paid for one; private, never shown in the shop.
+  costPrice: string;
   stock: string;
   sku: string;
   gstRate: string;
@@ -58,6 +64,7 @@ export const EMPTY_PRODUCT: ProductFormState = {
   brand: "",
   price: "",
   mrp: "",
+  costPrice: "",
   stock: "1",
   sku: "",
   gstRate: "12",
@@ -77,6 +84,10 @@ type ProductFormProps = {
   categories: Category[];
   // Whether the ✨ Auto-translate button is available (needs ANTHROPIC_API_KEY).
   autoTranslate?: boolean;
+  // How invoices charge GST, for working out the profit on each toy.
+  gstMode?: GstMode;
+  // False until 0009_money.sql has been run (cost prices can't be saved yet).
+  costsReady?: boolean;
 };
 
 const LANGUAGE_LABELS: Record<ContentLocale, string> = { ta: "Tamil", hi: "Hindi" };
@@ -89,6 +100,8 @@ export function ProductForm({
   initial,
   categories,
   autoTranslate = false,
+  gstMode = "none",
+  costsReady = true,
 }: ProductFormProps) {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -280,6 +293,19 @@ export function ProductForm({
                 ))}
               </Select>
             </Field>
+            <Field
+              id="field-costPrice"
+              label="Cost price (₹) 🔒"
+              hint={
+                costsReady
+                  ? "Optional. What you paid for one, including GST on your supplier's bill. Only you see this."
+                  : "Run 0009_money.sql in Supabase → SQL Editor to add cost prices."
+              }
+              error={errors.costPrice}
+            >
+              <Input {...text("costPrice", true)} inputMode="decimal" placeholder="350" disabled={!costsReady} />
+            </Field>
+            <ProfitPreview price={values.price} costPrice={values.costPrice} gstRate={values.gstRate} gstMode={gstMode} />
           </div>
         </Section>
 
@@ -477,6 +503,46 @@ function SaveButtons({
         {status ? "Save" : "Save as draft"}
       </Button>
     </>
+  );
+}
+
+// "You make ₹150 on each one (30% margin)", updated while typing.
+function ProfitPreview({
+  price,
+  costPrice,
+  gstRate,
+  gstMode,
+}: {
+  price: string;
+  costPrice: string;
+  gstRate: string;
+  gstMode: GstMode;
+}) {
+  const pricePaise = parseRupeesToPaise(price);
+  const costPaise = parseRupeesToPaise(costPrice);
+  const basis =
+    gstMode === "regular" ? " (without GST)" : gstMode === "composition" ? " (after the 1% composition tax)" : "";
+
+  if (pricePaise === null || costPaise === null || !costPrice.trim()) {
+    return (
+      <div className="flex items-center rounded-2xl border-2 border-dashed border-ink/15 px-4 py-3 text-sm text-ink-soft sm:self-end">
+        Add the cost price to see how much you make on each one.
+      </div>
+    );
+  }
+  const profit = profitOn({ salePaise: pricePaise, costPaise, gstRate: Number(gstRate) || 0, gstMode });
+  const margin = profit.marginPercent === null ? "" : ` (${formatPercent(profit.marginPercent)} margin)`;
+  return (
+    <p
+      className={cn(
+        "flex items-center rounded-2xl px-4 py-3 font-bold sm:self-end",
+        profit.profitPaise < 0 ? "bg-bubblegum/15 text-bubblegum-dark" : "bg-mint/25 text-mint-dark",
+      )}
+    >
+      {profit.profitPaise < 0
+        ? `⚠️ You lose ${formatPaise(-profit.profitPaise)} on each one${basis}. The price is below what it costs you.`
+        : `💰 You make ${formatPaise(profit.profitPaise)} on each one${basis}${margin}.`}
+    </p>
   );
 }
 

@@ -1,10 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { formatPaise, PRODUCT_STATUSES, type ProductStatus } from "@toyshop/shared";
+import { formatPaise, formatPercent, PRODUCT_STATUSES, profitOn, type GstMode, type ProductStatus } from "@toyshop/shared";
 import { SavedBanner } from "@/components/admin/SavedBanner";
 import { Badge, Button, buttonClasses, Card, Input, TobySays } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { productImageUrl, STATUS_LABELS } from "@/lib/catalog";
+import { readProductCosts } from "@/lib/money/load";
+import { invoiceGstMode, readShopSettings } from "@/lib/shopProfile";
 import { createClient } from "@/lib/supabase/server";
 import { duplicateProduct, setProductStatus } from "./actions";
 
@@ -12,6 +14,7 @@ type Row = {
   id: string;
   name: string;
   price_paise: number;
+  gst_rate: number;
   stock: number;
   status: ProductStatus;
   is_demo: boolean;
@@ -24,15 +27,19 @@ const statusColor = { draft: "sunshine", published: "mint", archived: "grape" } 
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; deleted?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; cost?: string; deleted?: string }>;
 }) {
-  const { q = "", status = "", deleted } = await searchParams;
+  const { q = "", status = "", cost = "", deleted } = await searchParams;
   const supabase = await createClient();
+  const [productCosts, settings] = await Promise.all([readProductCosts(supabase), readShopSettings(supabase)]);
+  const gstMode = invoiceGstMode(settings);
+  // Only once cost prices can be saved (0009_money.sql).
+  const missingCostOnly = productCosts.ready && cost === "missing";
 
   let query = supabase
     .from("products")
     .select(
-      "id, name, price_paise, stock, status, is_demo, categories(name, icon), product_images(storage_path, position)",
+      "id, name, price_paise, gst_rate, stock, status, is_demo, categories(name, icon), product_images(storage_path, position)",
     )
     .order("updated_at", { ascending: false })
     .order("position", { referencedTable: "product_images", ascending: true })
@@ -43,8 +50,19 @@ export default async function ProductsPage({
   if ((PRODUCT_STATUSES as readonly string[]).includes(status)) query = query.eq("status", status);
 
   const { data, error } = await query;
-  const products = (data ?? []) as unknown as Row[];
-  const filtering = Boolean(search || status);
+  const allProducts = (data ?? []) as unknown as Row[];
+  const products = missingCostOnly ? allProducts.filter((product) => !productCosts.costs.has(product.id)) : allProducts;
+  const filtering = Boolean(search || status || missingCostOnly);
+  // Keeps the other filters when one of them changes.
+  const filters = (change: { status?: string; cost?: boolean }) => {
+    const nextStatus = change.status ?? status;
+    const nextCost = change.cost ?? missingCostOnly;
+    return {
+      ...(search ? { q: search } : {}),
+      ...(nextStatus ? { status: nextStatus } : {}),
+      ...(nextCost ? { cost: "missing" } : {}),
+    };
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,7 +91,7 @@ export default async function ProductsPage({
             (option) => (
               <Link
                 key={option.id}
-                href={{ query: { ...(search ? { q: search } : {}), ...(option.id ? { status: option.id } : {}) } }}
+                href={{ query: filters({ status: option.id }) }}
                 aria-current={status === option.id ? "true" : undefined}
                 className={cn(
                   "rounded-full border-2 px-4 py-2 text-sm font-bold",
@@ -84,9 +102,29 @@ export default async function ProductsPage({
               </Link>
             ),
           )}
+          {productCosts.ready && (
+            <Link
+              href={{ query: filters({ cost: !missingCostOnly }) }}
+              aria-current={missingCostOnly ? "true" : undefined}
+              className={cn(
+                "rounded-full border-2 px-4 py-2 text-sm font-bold",
+                missingCostOnly ? "border-sunshine-dark bg-sunshine" : "border-ink/15 bg-white hover:border-ink/30",
+              )}
+            >
+              🏷️ No cost price
+            </Link>
+          )}
         </div>
         {status && <input type="hidden" name="status" value={status} />}
+        {missingCostOnly && <input type="hidden" name="cost" value="missing" />}
       </form>
+
+      {missingCostOnly && products.length > 0 && (
+        <p className="rounded-2xl bg-sunshine/30 px-4 py-3">
+          🏷️ These toys have no cost price yet. Add one to each (in <strong>Price &amp; stock</strong>) so the Money page
+          can show your profit.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="font-bold text-bubblegum-dark">
@@ -96,7 +134,9 @@ export default async function ProductsPage({
 
       {!error && products.length === 0 && (
         <Card>
-          {filtering ? (
+          {missingCostOnly && !search && !status ? (
+            <TobySays title="Every toy has a cost price 🎉">The Money page can show the profit on all of them.</TobySays>
+          ) : filtering ? (
             <TobySays title="No toys match that search">Try a different word or filter.</TobySays>
           ) : (
             <TobySays
@@ -139,6 +179,7 @@ export default async function ProductsPage({
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         <span className="font-heading text-lg">{formatPaise(product.price_paise)}</span>
+                        {productCosts.ready && <CostNote cost={productCosts.costs.get(product.id)} product={product} gstMode={gstMode} />}
                         <Badge color={statusColor[product.status]}>
                           {label.icon} {label.label}
                         </Badge>
@@ -182,5 +223,17 @@ export default async function ProductsPage({
         </ul>
       )}
     </div>
+  );
+}
+
+// "cost ₹350 · 30% margin", for the owner's eyes only.
+function CostNote({ cost, product, gstMode }: { cost: number | undefined; product: Row; gstMode: GstMode }) {
+  if (cost === undefined) return <span className="text-sm text-ink-soft">· no cost price</span>;
+  const { marginPercent } = profitOn({ salePaise: product.price_paise, costPaise: cost, gstRate: product.gst_rate, gstMode });
+  return (
+    <span className={cn("text-sm", (marginPercent ?? 0) < 0 ? "font-bold text-bubblegum-dark" : "text-ink-soft")}>
+      · cost {formatPaise(cost)}
+      {marginPercent !== null && ` · ${formatPercent(marginPercent)} margin`}
+    </span>
   );
 }

@@ -7,6 +7,8 @@ export type ShopSettings = {
   freeDeliveryAbovePaise: number;
   codEnabled: boolean;
   codMaxPaise: number;
+  // Holiday mode: the owner isn't taking new orders right now.
+  orderingPaused: boolean;
 };
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -14,6 +16,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   freeDeliveryAbovePaise: 49900,
   codEnabled: true,
   codMaxPaise: 500000,
+  orderingPaused: false,
 };
 
 // Delivery is free once the toys cost at least the free-delivery amount.
@@ -52,6 +55,69 @@ export type ReturnStatus = keyof typeof RETURN_STATUS_LABELS;
 export function splitGst(inclusivePaise: number, ratePercent: number) {
   const taxable = Math.round((inclusivePaise * 100) / (100 + ratePercent));
   return { taxablePaise: taxable, taxPaise: inclusivePaise - taxable };
+}
+
+// Within one state GST is half CGST and half SGST (the odd paisa goes to SGST);
+// to another state it is all IGST.
+export function splitCgstSgst(taxPaise: number) {
+  const cgstPaise = Math.floor(taxPaise / 2);
+  return { cgstPaise, sgstPaise: taxPaise - cgstPaise };
+}
+
+export function isSameState(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+// SAC code for delivery charges on invoices (toys use the shop's HSN code).
+export const DELIVERY_SAC = "996812";
+
+export type InvoiceLineItem = {
+  id: string;
+  name: string;
+  unitPricePaise: number;
+  gstRate: number;
+  quantity: number;
+  lineTotalPaise: number;
+};
+
+export type InvoiceLine = {
+  key: string;
+  kind: "toy" | "delivery";
+  name: string;
+  quantity: number;
+  unitPaise: number;
+  rate: number;
+  totalPaise: number;
+  taxablePaise: number;
+  taxPaise: number;
+};
+
+// The lines of an invoice: each toy, then delivery. Delivery is taxed like the
+// main item it comes with (the highest GST rate in the order). Invoices, the
+// GST summary and the CSV downloads all use this, so their numbers agree.
+export function invoiceLines(items: InvoiceLineItem[], deliveryPaise: number): InvoiceLine[] {
+  const deliveryRate = Math.max(0, ...items.map((item) => item.gstRate));
+  const lines: Omit<InvoiceLine, "taxablePaise" | "taxPaise">[] = items.map((item) => ({
+    key: item.id,
+    kind: "toy",
+    name: item.name,
+    quantity: item.quantity,
+    unitPaise: item.unitPricePaise,
+    rate: item.gstRate,
+    totalPaise: item.lineTotalPaise,
+  }));
+  if (deliveryPaise > 0) {
+    lines.push({
+      key: "delivery",
+      kind: "delivery",
+      name: "Delivery charges",
+      quantity: 1,
+      unitPaise: deliveryPaise,
+      rate: deliveryRate,
+      totalPaise: deliveryPaise,
+    });
+  }
+  return lines.map((line) => ({ ...line, ...splitGst(line.totalPaise, line.rate) }));
 }
 
 const ONES = [
