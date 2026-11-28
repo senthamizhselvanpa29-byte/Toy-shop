@@ -15,7 +15,7 @@ import {
   type ProductTranslations,
 } from "@toyshop/shared";
 import { requireOwner } from "@/lib/auth";
-import { databaseUpdateMessage, isMissingColumn } from "@/lib/dbUpdates";
+import { databaseUpdateMessage, isMissingColumn, isMissingTable } from "@/lib/dbUpdates";
 import { AutoTranslateError, isAutoTranslateConfigured, translateToTamilAndHindi } from "@/lib/autoTranslate";
 import { isDemoImagePath, PRODUCT_IMAGES_BUCKET } from "@/lib/catalog";
 import { photoFiles } from "@/lib/photoSizes";
@@ -54,6 +54,20 @@ async function insertWithUniqueSlug(
     if (!slugTaken) return { id: null, error };
   }
   return { id: null, error: { code: "slug", message: "Couldn't pick a web address" } };
+}
+
+// Saves (or, when emptied, removes) a toy's private cost price.
+async function saveCostPrice(supabase: SupabaseClient, productId: string, costPaise: number | null) {
+  const { error } =
+    costPaise === null
+      ? await supabase.from("product_costs").delete().eq("product_id", productId)
+      : await supabase
+          .from("product_costs")
+          .upsert({ product_id: productId, cost_paise: costPaise }, { onConflict: "product_id" });
+  // Before 0009_money.sql there is nowhere to keep cost prices; that only
+  // matters if one was typed in.
+  if (error && isMissingTable(error)) return costPaise === null ? null : "missing";
+  return error ? "failed" : null;
 }
 
 // Deletes photo files that no product uses any more.
@@ -126,6 +140,20 @@ export async function saveProduct(
     return { errors: { form: "Couldn't save the toy. Please try again." } };
   }
 
+  const costProblem = values.costPrice === undefined ? null : await saveCostPrice(supabase, id, values.costPrice);
+  // A new toy exists now, so it carries on to its own page (saving again here
+  // would add it twice); an existing toy keeps the form as typed.
+  if (costProblem && productId) {
+    return {
+      errors: {
+        costPrice:
+          costProblem === "missing"
+            ? "The toy was saved, but not its cost price: run 0009_money.sql in Supabase → SQL Editor, then save again."
+            : "The toy was saved, but not its cost price. Please try saving again.",
+      },
+    };
+  }
+
   // Replace the photo list with the one from the form.
   const { data: oldImages } = await supabase
     .from("product_images")
@@ -152,7 +180,7 @@ export async function saveProduct(
   );
 
   refreshShopPages(id);
-  redirect(`/admin/products/${id}?saved=${status === "published" ? "published" : "1"}`);
+  redirect(`/admin/products/${id}?saved=${costProblem ? "nocost" : status === "published" ? "published" : "1"}`);
 }
 
 // ✨ Auto-translate: Tamil and Hindi words for a toy, written by Claude from the
@@ -212,6 +240,10 @@ export async function duplicateProduct(productId: string) {
 
   const { id: newId, error } = await insertWithUniqueSlug(supabase, copy, name);
   if (error || !newId) throw new Error("Couldn't copy the toy");
+
+  // The copy keeps the cost price (nothing to copy before 0009_money.sql).
+  const { data: cost } = await supabase.from("product_costs").select("cost_paise").eq("product_id", productId).maybeSingle();
+  if (cost) await saveCostPrice(supabase, newId, cost.cost_paise);
 
   if (images?.length) {
     // Both toys point at the same photo files until one of them changes.

@@ -12,6 +12,7 @@ const items: NavItem[] = [
   { label: "Products", icon: "🧸", href: "/admin/products" },
   { label: "Categories", icon: "🗂️", href: "/admin/categories" },
   { label: "Orders", icon: "📦", href: "/admin/orders" },
+  { label: "Money", icon: "💰", href: "/admin/money" },
   { label: "Customers", icon: "👨‍👩‍👧" },
   { label: "Coupons", icon: "🎟️" },
   { label: "Settings", icon: "⚙️", href: "/admin/settings" },

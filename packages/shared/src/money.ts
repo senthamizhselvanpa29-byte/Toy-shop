@@ -8,8 +8,16 @@ const inrFormatter = new Intl.NumberFormat("en-IN", {
   minimumFractionDigits: 0,
 });
 
+// ₹1,042.80 rather than ₹1,042.8 when there are paise.
+const inrPaiseFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+});
+
 export function formatPaise(paise: number): string {
-  return inrFormatter.format(paise / 100);
+  return (paise % 100 === 0 ? inrFormatter : inrPaiseFormatter).format(paise / 100);
 }
 
 // "499" → 49900, "499.5" → 49950, "1,299.00" → 129900. Returns null if invalid.

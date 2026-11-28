@@ -124,6 +124,8 @@ export const productFormSchema = z
     brand: optionalText(60),
     price: rupees("Price").refine((paise) => paise !== null, "Oops! Please add a price 🙂"),
     mrp: rupees("MRP"),
+    // What the owner paid for one (private). Empty removes it; left out keeps it.
+    costPrice: rupees("Cost price").optional(),
     stock: wholeNumber("Stock"),
     sku: z.string().trim().max(60).transform((value) => value || null),
     gstRate: z.coerce

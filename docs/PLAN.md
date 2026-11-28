@@ -154,7 +154,7 @@ The launch plan (agreed 14 Nov 2026), one pull request per step:
 | 1 | **Languages** 🌏 (Milestone 10) | ✅ Live — English `/`, Tamil `/ta`, Hindi `/hi`; Tamil/Hindi boxes + ✨ Auto-translate in the owner forms; pre-built, edge-cached pages |
 | 2 | **Speed** ⚡ | ✅ Built — see "Step 2 results" below. Owner still chooses the hosting region (Mumbai), switches on Speed Insights and presses "⚡ Speed up photos" on toys with older photos |
 | 3 | **Shop identity & invoices** 🏪 | ✅ Built — see "Step 3 results" below. Owner runs `0008_shop_identity.sql`, then merges |
-| 4 | **Money** 💰 | Cost price & margin per toy, profit dashboard by period, GST summary, best sellers, CSV export |
+| 4 | **Money** 💰 | ✅ Built — see "Step 4 results" below. Owner runs `0009_money.sql` (after `0008`), then merges |
 | 5 | **Notifications** 📧 | Order emails to customers (placed, paid, shipped, delivered, cancelled); new-order alerts to the owner (Brevo) |
 | 6 | **Quality gate** 🛡️ | Tests inside the repo + GitHub Actions on every pull request, error & uptime alerts, go-live checklist |
 | 7 | **🚀 Web launch** | Domain, Razorpay live keys + webhook, Google login, real ₹1 test order |
@@ -196,6 +196,15 @@ Everything below is changed by the owner in **Owner area → ⚙️ Settings**, 
 How invoice numbers work: each order gets the next number the moment it is placed — `INV/26-27/0001`, `INV/26-27/0002`, … — starting again from 1 every April when the financial year is included. Numbers are given by the database, so two orders can never share one, and nobody (not even the owner) can change a number afterwards. Orders placed before this update get numbers too, oldest first.
 
 "Download PDF" on an invoice opens the browser's print window; choosing **Save as PDF** saves an A4 file named after the invoice number (e.g. `INV-26-27-0001.pdf`).
+
+### Step 4 results 💰
+
+- **Cost price on each toy** (🔒 only the owner can see it): typed in **Price & stock** on the toy's page, which then shows "You make ₹X on each one (Y% margin)". The toy list shows the cost and margin of every toy and has a **🏷️ No cost price** filter.
+- **Owner area → 💰 Money**: sales, profit on toys, orders and average order for today, the last 7 days, this/last month, this/last quarter, this/last financial year, or any dates (up to 3 years). Includes a sales chart (daily, or monthly for long periods), the 10 best sellers, and a GST summary that follows the GST mode in Settings: by tax rate, customer state and HSN code for regular GST; 1% tax on turnover for composition; turnover by state when not registered.
+- **Downloads (CSV, opens in Excel/Sheets)**: orders, toys sold, best sellers, and GST summary for the chosen period.
+- What counts as a sale: every order except cancelled, returned and unpaid online orders. Cash-on-delivery orders count when placed; the amount still to collect is shown.
+- Profit = price − cost (not registered), price without GST − cost without GST (regular), or price − 1% tax − cost (composition). Delivery fees are left out of profit. Each order remembers the cost price when it is placed, so changing a cost later doesn't change past profit.
+- The dashboard shows sales and profit for this month.
 
 ## 9. Needed From the Owner Later
 

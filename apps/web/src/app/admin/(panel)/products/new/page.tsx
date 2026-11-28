@@ -2,14 +2,17 @@ import Link from "next/link";
 import { EMPTY_PRODUCT, ProductForm } from "@/components/admin/ProductForm";
 import type { Category } from "@/lib/catalog";
 import { isAutoTranslateConfigured } from "@/lib/autoTranslate";
+import { productCostsReady } from "@/lib/money/load";
+import { invoiceGstMode, readShopSettings } from "@/lib/shopProfile";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function NewProductPage() {
   const supabase = await createClient();
-  const { data: categories } = await supabase
-    .from("categories")
-    .select("id, name, slug, icon, color, position")
-    .order("position");
+  const [{ data: categories }, costsReady, settings] = await Promise.all([
+    supabase.from("categories").select("id, name, slug, icon, color, position").order("position"),
+    productCostsReady(supabase),
+    readShopSettings(supabase),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -21,6 +24,8 @@ export default async function NewProductPage() {
         <p className="text-ink-soft">Fill in the steps below. Only the name and price are required.</p>
       </div>
       <ProductForm autoTranslate={isAutoTranslateConfigured()}
+        gstMode={invoiceGstMode(settings)}
+        costsReady={costsReady}
         productId={null}
         photoFolderId={crypto.randomUUID()}
         status={null}

@@ -1,7 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Locale } from "@toyshop/shared";
+import type { GstMode, Locale } from "@toyshop/shared";
 import type { ThemeColor } from "@/components/ui/colors";
 import { isThemeColor } from "@/components/ui/colors";
 import { productImageUrl } from "@/lib/catalog";
@@ -11,7 +11,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 // Everything the owner sets in Owner area → Settings that customers see:
 // shop name, logo, contact details, banner, holiday mode, GST mode…
 
-export type GstMode = "none" | "regular" | "composition";
+export type { GstMode };
 
 // Texts the owner can also write in Tamil and Hindi.
 export const SHOP_TEXT_KEYS = ["tagline", "announcement", "pausedMessage", "whatsappMessage"] as const;
@@ -96,6 +96,13 @@ export function gstModeOf(row: ShopSettingsRow): GstMode {
   if (mode === "regular" || mode === "composition" || mode === "none") return mode;
   // Before 0008_shop_identity.sql: a GSTIN meant GST tax invoices.
   return row.gstin ? "regular" : "none";
+}
+
+// The GST mode invoices are really printed in: regular GST needs a GSTIN,
+// without one invoices show no GST (see InvoiceView).
+export function invoiceGstMode(row: ShopSettingsRow): GstMode {
+  const mode = gstModeOf(row);
+  return mode === "regular" && !row.gstin?.trim() ? "none" : mode;
 }
 
 export function localizedShopText(row: ShopSettingsRow, key: ShopTextKey, locale: Locale): string {

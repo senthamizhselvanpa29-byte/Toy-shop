@@ -1,4 +1,4 @@
-import { formatIndianMobile, formatPaise, paiseInWords, splitGst } from "@toyshop/shared";
+import { DELIVERY_SAC, formatIndianMobile, formatPaise, invoiceLines, isSameState, paiseInWords, splitCgstSgst } from "@toyshop/shared";
 import type { GstMode } from "@/lib/shopProfile";
 import { InvoicePrintButton } from "./InvoicePrintButton";
 
@@ -47,30 +47,19 @@ export function InvoiceView({ order, business, banner }: { order: InvoiceOrder; 
   const taxInvoice = business.gstMode === "regular" && Boolean(business.gstin);
   const showGstin = business.gstMode !== "none" && Boolean(business.gstin);
   const mode: GstMode = business.gstMode === "regular" && !business.gstin ? "none" : business.gstMode;
-  const sameState = business.state.trim().toLowerCase() === order.ship.state.trim().toLowerCase();
+  const sameState = isSameState(business.state, order.ship.state);
 
-  // Delivery is taxed like the main item it comes with (the highest GST rate).
-  const deliveryRate = Math.max(0, ...order.items.map((item) => item.gstRate));
-  const rows = [
-    ...order.items.map((item) => ({
-      key: item.id,
-      name: item.name,
-      hsn: business.hsn,
-      quantity: item.quantity,
-      unit: item.unitPricePaise,
-      rate: item.gstRate,
-      total: item.lineTotalPaise,
-    })),
-    ...(order.deliveryPaise > 0
-      ? [{ key: "delivery", name: "Delivery charges", hsn: "996812", quantity: 1, unit: order.deliveryPaise, rate: deliveryRate, total: order.deliveryPaise }]
-      : []),
-  ].map((row) => ({ ...row, ...splitGst(row.total, row.rate) }));
+  // Each toy, then delivery (taxed like the main item it comes with).
+  const rows = invoiceLines(order.items, order.deliveryPaise).map((line) => ({
+    ...line,
+    hsn: line.kind === "delivery" ? DELIVERY_SAC : business.hsn,
+  }));
   const totals = rows.reduce(
     (sum, row) => ({ taxable: sum.taxable + row.taxablePaise, tax: sum.tax + row.taxPaise }),
     { taxable: 0, tax: 0 },
   );
+  const totalSplit = splitCgstSgst(totals.tax);
   const date = new Date(order.placedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-  const half = (paise: number) => Math.floor(paise / 2);
 
   return (
     <main className="invoice mx-auto max-w-4xl bg-white p-6 text-sm text-ink print:max-w-none print:p-0 sm:p-10">
@@ -160,19 +149,19 @@ export function InvoiceView({ order, business, banner }: { order: InvoiceOrder; 
               <td className="py-2 pr-2">{row.name}</td>
               {showGstin && <td className="py-2 pr-2">{row.hsn}</td>}
               <td className="py-2 pr-2 text-right">{row.quantity}</td>
-              <td className="py-2 pr-2 text-right">{formatPaise(row.unit)}</td>
+              <td className="py-2 pr-2 text-right">{formatPaise(row.unitPaise)}</td>
               {taxInvoice && <td className="py-2 pr-2 text-right">{formatPaise(row.taxablePaise)}</td>}
               {taxInvoice && (
                 <td className="py-2 pr-2 text-right">
                   {sameState
-                    ? `${formatPaise(half(row.taxPaise))} + ${formatPaise(row.taxPaise - half(row.taxPaise))}`
+                    ? `${formatPaise(splitCgstSgst(row.taxPaise).cgstPaise)} + ${formatPaise(splitCgstSgst(row.taxPaise).sgstPaise)}`
                     : formatPaise(row.taxPaise)}
                   <span className="block text-xs text-ink-soft">
                     @ {sameState ? `${row.rate / 2}% + ${row.rate / 2}%` : `${row.rate}%`}
                   </span>
                 </td>
               )}
-              <td className="py-2 text-right">{formatPaise(row.total)}</td>
+              <td className="py-2 text-right">{formatPaise(row.totalPaise)}</td>
             </tr>
           ))}
         </tbody>
@@ -184,8 +173,8 @@ export function InvoiceView({ order, business, banner }: { order: InvoiceOrder; 
             <p>Taxable value: {formatPaise(totals.taxable)}</p>
             {sameState ? (
               <>
-                <p>CGST: {formatPaise(half(totals.tax))}</p>
-                <p>SGST: {formatPaise(totals.tax - half(totals.tax))}</p>
+                <p>CGST: {formatPaise(totalSplit.cgstPaise)}</p>
+                <p>SGST: {formatPaise(totalSplit.sgstPaise)}</p>
               </>
             ) : (
               <p>IGST: {formatPaise(totals.tax)}</p>
